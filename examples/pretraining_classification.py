@@ -16,7 +16,7 @@ set_randomness_seed(11)  # important for making model weight initialization repr
 model_config = NanoTabPFNClassifierConfig(num_layers=10, num_mem_chunks=8)
 prior_config = NanoTabICLClassificationPriorConfig(max_num_datapoints=2048, min_num_features=5, max_num_features=32)
 eval_config = EvaluationConfig(tasks="tabarena", max_n_samples=50000, max_n_features=200)
-train_config = ClassificationTrainingConfig(seed=11, batch_size=2, epochs=100, steps=1000)
+train_config = ClassificationTrainingConfig(seed=11, batch_size=2, steps=100_000, eval_every=1000)
 experiment_config = ClassificationExperimentConfig(name="classification_example")
 
 model = pretrainTFM(
