@@ -96,6 +96,7 @@ Some priors are only available as dumps. `python -m tfmplayground.priors --lib {
 - **Vendored code**: a file copied from another repo starts with `# Vendored from <url> (<file>) at <commit>` plus the upstream license header if it has one. Keep edits to vendored files minimal and add them to the ruff format exclude and per-file ignores instead of reformatting.
 - **Docstrings**: short lowercase sentences in triple quotes (`"""gives training config that matches problem"""` style, as in `pretrain.py` and `configs/`). Public entry points (`pretrainTFM`, `train`) add numpydoc `Parameters` / `Returns` sections. Match the file you are editing.
 - **Imports**: absolute imports rooted at `tfmplayground` (e.g. `from tfmplayground.models.base import TabularFoundationModel`). `priors/__init__.py` and `priors/main.py` use relative imports; leave them as they are.
+- **README config links**: the `[config]` links in the Models and Priors lists of `README.md` point at the line range of that model's or prior's config classes (`configs/models.py#L4-L35`). After an edit that moves lines in `configs/models.py` or `configs/priors.py`, correct the ranges of every entry below the edit.
 - **Problems**: the only problem values are `"classification"` and `"regression"`. A new config that knows its problem gets a `problem` field so `check_problems` can see it.
 - **Outputs**: runs write to `workdir/`, which is gitignored. Do not write checkpoints, dumps or logs anywhere else in the repo.
 - **No new top-level docs files** unless the user asks. Edit existing files in place.

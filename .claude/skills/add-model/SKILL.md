@@ -204,8 +204,10 @@ Rules:
   `__all__`, keeping both sorted. `load_model` finds the class by name through this module, so a missing export breaks
   loading checkpoints.
 - `README.md`: add a line to the Models list in the same format as the others:
-  `- <key> - [adapter](tfmplayground/models/<key>.py) · [config](tfmplayground/configs/models.py) · [repo](<url>) · [paper](<url>)`.
-  Leave out `[paper]` when there is none.
+  `- <key> - [adapter](tfmplayground/models/<key>.py) · [config](tfmplayground/configs/models.py#L<first>-L<last>) · [repo](<url>) · [paper](<url>)`.
+  `<first>` and `<last>` are the first and last line of the model's config classes in `configs/models.py`, from the
+  `@dataclass` above `<Name>ModelConfig` to the end of the last problem config. Leave out `[paper]` when there is none.
+  If your edit moved the config classes of other models, correct their line ranges too.
 
 ## Step 6: Test
 
