@@ -176,6 +176,8 @@ def pretrainTFM(
     step = 0
     if experimentconfig.resume is not None:
         step = experiment.load_resume(model, optimizer, prior)
+        for group in optimizer.param_groups:
+            group["lr"] = training.lr
         experiment.log(f"resumed at step {step}", console=True)
     criterion = default_criterion(
         problem, model, prior, training, device, fit_borders=experimentconfig.resume is None
@@ -190,7 +192,7 @@ def pretrainTFM(
             total_loss = 0.0
             num_valid = 0
             num_accumulated = 0
-            while num_valid < training.eval_every and step < training.steps:
+            while step < training.steps and (num_valid == 0 or step % training.eval_every != 0):
                 x_train, y_train, x_test, y_test = next(batches)
                 x_train = x_train.to(device)
                 y_train = y_train.to(device)
@@ -240,7 +242,8 @@ def pretrainTFM(
             model.eval()
             optimizer.eval()
 
-            callback.on_eval(step, end_time - train_start_time, mean_loss, model)
+            step_time = (end_time - train_start_time) / num_valid
+            callback.on_eval(step, step_time, mean_loss, model)
             experiment.save_checkpoints(model)
             experiment.save_resume(model, optimizer, prior, step)
     except KeyboardInterrupt:
