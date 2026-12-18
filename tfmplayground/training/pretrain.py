@@ -183,6 +183,7 @@ def pretrainTFM(
         problem, model, prior, training, device, fit_borders=experimentconfig.resume is None
     ).to(device)
     experiment.log_configs(model=model.config, prior=prior.config, eval=eval, training=training)
+    optimizer.zero_grad()
 
     try:
         while step < training.steps:
