@@ -227,7 +227,8 @@ def pretrainTFM(
             model.eval()
             optimizer.eval()
 
-            callback.on_eval(step, end_time - train_start_time, mean_loss, model)
+            step_time = (end_time - train_start_time) / num_valid
+            callback.on_eval(step, step_time, mean_loss, model)
             experiment.save_checkpoints(model)
     except KeyboardInterrupt:
         pass
