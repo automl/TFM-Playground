@@ -11,17 +11,26 @@ from tfmplayground.models.base import TabularFoundationModel
 from tfmplayground.utils import Experiment
 
 
+def format_step_time(step_time: float) -> str:
+    """
+    gives seconds per step when a step takes a second or more, steps per second otherwise
+    """
+    if step_time >= 1:
+        return f"{step_time:.2f} s/step"
+    return f"{1 / step_time:.2f} steps/s"
+
+
 class Callback(ABC):
     """Abstract base class for callbacks."""
 
     @abstractmethod
-    def on_eval(self, step: int, train_time: float, loss: float, model, **kwargs):
+    def on_eval(self, step: int, step_time: float, loss: float, model, **kwargs):
         """
         Called every eval_every steps and after the last step.
 
         Args:
             step (int): The number of optimizer steps so far.
-            train_time (float): Training time since the last eval in seconds.
+            step_time (float): Mean training time per step since the last eval in seconds.
             loss (float): Mean loss since the last eval.
             model: The model being trained.
             **kwargs: Additional arguments.
@@ -45,8 +54,8 @@ class BaseLoggerCallback(Callback):
 class ConsoleLoggerCallback(BaseLoggerCallback):
     """Logger callback that prints step information to the console."""
 
-    def on_eval(self, step: int, train_time: float, loss: float, model, **kwargs):
-        print(f"Step {step:7d} | Time {train_time:5.2f}s | Mean Loss {loss:5.2f}", flush=True)
+    def on_eval(self, step: int, step_time: float, loss: float, model, **kwargs):
+        print(f"Step {step:7d} | {format_step_time(step_time)} | Mean Loss {loss:5.2f}", flush=True)
 
     def close(self):
         """Nothing to clean up for print logger."""
@@ -61,9 +70,9 @@ class TensorboardLoggerCallback(BaseLoggerCallback):
 
         self.writer = SummaryWriter(log_dir=log_dir)
 
-    def on_eval(self, step: int, train_time: float, loss: float, model, **kwargs):
+    def on_eval(self, step: int, step_time: float, loss: float, model, **kwargs):
         self.writer.add_scalar("Loss/train", loss, step)
-        self.writer.add_scalar("Time/train", train_time, step)
+        self.writer.add_scalar("Time/step", step_time, step)
 
     def close(self):
         self.writer.close()
@@ -90,8 +99,8 @@ class WandbLoggerCallback(BaseLoggerCallback):
         except ImportError as e:
             raise ImportError("wandb is not installed. Install it with: pip install wandb") from e
 
-    def on_eval(self, step: int, train_time: float, loss: float, model, **kwargs):
-        log_dict = {"step": step, "loss": loss, "train_time": train_time}
+    def on_eval(self, step: int, step_time: float, loss: float, model, **kwargs):
+        log_dict = {"step": step, "loss": loss, "step_time": step_time}
         self.wandb.log(log_dict)
 
     def close(self):
@@ -113,7 +122,7 @@ class ExperimentCallback(BaseLoggerCallback):
     def on_eval(
         self,
         step: int,
-        train_time: float,
+        step_time: float,
         loss: float,
         model: TabularFoundationModel,
         **kwargs,
@@ -121,7 +130,7 @@ class ExperimentCallback(BaseLoggerCallback):
         """
         records progress since last eval
         """
-        self.experiment.log(f"step {step} | train time {train_time:.2f}s | mean loss {loss:.2f}")
+        self.experiment.log(f"step {step} | {format_step_time(step_time)} | mean loss {loss:.2f}")
 
     def close(self) -> None:
         """
@@ -192,7 +201,7 @@ class ExperimentEvaluationCallback(ExperimentCallback):
     def on_eval(
         self,
         step: int,
-        train_time: float,
+        step_time: float,
         loss: float,
         model: TabularFoundationModel,
         **kwargs,
@@ -207,7 +216,7 @@ class ExperimentEvaluationCallback(ExperimentCallback):
         self.experiment.score = mean
         fields = [
             f"step {step}",
-            f"train time {train_time:.2f}s",
+            format_step_time(step_time),
             f"mean loss {loss:.2f}",
             f"{self.metric} {mean:.2f}",
             f"tasks {len(scores)}",
