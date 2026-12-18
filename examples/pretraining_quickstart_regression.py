@@ -18,7 +18,7 @@ model = pretrainTFM(
             max_num_features=3,
         )
     ),
-    training=RegressionTrainingConfig(batch_size=2, steps=100, epochs=10),
+    training=RegressionTrainingConfig(batch_size=2, steps=1000, eval_every=100),
 )
 
 X, y = load_diabetes(return_X_y=True)
