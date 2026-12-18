@@ -11,15 +11,6 @@ from tfmplayground.models.base import TabularFoundationModel
 from tfmplayground.utils import Experiment
 
 
-def format_step_time(step_time: float) -> str:
-    """
-    gives seconds per step when a step takes a second or more, steps per second otherwise
-    """
-    if step_time >= 1:
-        return f"{step_time:.2f} s/step"
-    return f"{1 / step_time:.2f} steps/s"
-
-
 class Callback(ABC):
     """Abstract base class for callbacks."""
 
@@ -55,7 +46,7 @@ class ConsoleLoggerCallback(BaseLoggerCallback):
     """Logger callback that prints step information to the console."""
 
     def on_eval(self, step: int, step_time: float, loss: float, model, **kwargs):
-        print(f"Step {step:7d} | {format_step_time(step_time)} | Mean Loss {loss:5.2f}", flush=True)
+        print(f"Step {step:7d} | {step_time:.3f} s/step | Mean Loss {loss:5.2f}", flush=True)
 
     def close(self):
         """Nothing to clean up for print logger."""
@@ -130,7 +121,7 @@ class ExperimentCallback(BaseLoggerCallback):
         """
         records progress since last eval
         """
-        self.experiment.log(f"step {step} | {format_step_time(step_time)} | mean loss {loss:.2f}")
+        self.experiment.log(f"step {step} | {step_time:.3f} s/step | mean loss {loss:.2f}")
 
     def close(self) -> None:
         """
@@ -216,7 +207,7 @@ class ExperimentEvaluationCallback(ExperimentCallback):
         self.experiment.score = mean
         fields = [
             f"step {step}",
-            format_step_time(step_time),
+            f"{step_time:.3f} s/step",
             f"mean loss {loss:.2f}",
             f"{self.metric} {mean:.2f}",
             f"tasks {len(scores)}",
