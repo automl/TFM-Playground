@@ -23,10 +23,10 @@ A single Python package, `tfmplayground`, plus examples and tests:
 - `tfmplayground/priors/`: one adapter file per prior. `base.py` holds the `Prior` base class and `PriorDataLoader`. `dump.py` reads and writes HDF5 prior dumps. `main.py` / `__main__.py` is the dump CLI (`python -m tfmplayground.priors`).
 - `tfmplayground/configs/`: dataclass configs, one file per area (`models.py`, `priors.py`, `training.py`, `evaluation.py`).
 - `tfmplayground/training/`: `pretrain.py` (`pretrainTFM`, the public entry point and the training loop), `callbacks.py` (logging and evaluation callbacks).
-- `tfmplayground/evaluation/`: OpenML task lists (`TOY_TASKS`, `TABARENA_TASKS`) and `get_openml_predictions`.
+- `tfmplayground/evaluation/`: OpenML task lists (`TOY_TASKS`, `TABARENA_TASKS`) and `get_openml_predictions`. `tabarena.py` ranks a checkpoint on the official TabArena benchmark (`evaluate_on_tabarena`, `tabarena_version`).
 - `tfmplayground/interface.py`: `TabularClassifier` / `TabularRegressor`, the scikit-learn style wrappers around a trained model.
 - `tfmplayground/utils.py`: device and seed helpers, regression heads and losses (`BarDistribution`, `FullSupportBarDistribution`, `QuantileLoss`, `ScalarMSELoss`), bucket borders, `Experiment` and `load_model`.
-- `examples/`: runnable pretraining scripts (`pretraining_quickstart.py`, `pretraining_classification.py`, `pretraining_regression.py`).
+- `examples/`: runnable pretraining scripts (`pretraining_quickstart_classification.py`, `pretraining_quickstart_regression.py`, `pretraining_classification.py`, `pretraining_regression.py`).
 - `tests/`: all tests.
 
 ## Setup Commands
@@ -36,7 +36,8 @@ Requires Python 3.12 exactly (`requires-python = "==3.12.*"`) and [uv](https://d
 ```bash
 uv sync                                            # Install the package, its dependencies and the dev group (ruff, pytest)
 uv sync --extra tensorboard                        # + TensorBoard logging
-uv run python examples/pretraining_quickstart.py   # Smoke run, about 5 minutes on a laptop
+uv sync --extra tabarena                           # + official TabArena evaluation
+uv run python examples/pretraining_quickstart_classification.py   # Smoke run, about 5 minutes on a laptop
 ```
 
 Several dependencies (`tabicl`, `ticl`, `tabpfn-v1-prior`) are installed from git at a pinned commit in `pyproject.toml`. When an adapter breaks after an upstream change, bump the pinned commit deliberately; do not switch to an unpinned branch. `uv.lock` is in `.gitignore` and is not committed.
@@ -49,7 +50,7 @@ uv run ruff format .          # Format
 uv run ruff format --check .  # Check formatting without writing
 ```
 
-Config lives in `pyproject.toml` (`[tool.ruff]`): line length 120, target `py312`, rules `E`, `F`, `I`, `UP`, `B`, `SIM`. The vendored files (`models/moddednanotabpfn.py`, `models/nanotabicl.py`, `priors/nanotabicl.py`) are excluded from the formatter and have per-file lint ignores, so their diffs against upstream stay small.
+Config lives in `pyproject.toml` (`[tool.ruff]`): line length 120, target `py312`, rules `E`, `F`, `I`, `UP`, `B`, `SIM`. The vendored files (`models/moddednanotabpfn.py`, `models/nanotabicl.py`, `priors/kumo.py`, `priors/nanotabicl.py`) are excluded from the formatter and have per-file lint ignores, so their diffs against upstream stay small.
 
 There is no CI in this repo. Run `ruff check` and `ruff format --check` on touched files before finishing a task.
 
@@ -80,7 +81,7 @@ Prior.batch() → pretrainTFM() → model(X_train, y_train, X_test) → criterio
 - **Configs** (`configs/`): plain dataclasses. Each model, prior, training and experiment config comes as a shared base plus a `...Classifier...` / `...Classification...` and a `...Regressor...` / `...Regression...` subclass that sets the `problem` field. `check_problems` in `pretrain.py` rejects a mix of classification and regression configs.
 - **Regression heads** (`utils.py`): `model.config.head` is one of `scalar`, `buckets`, `quantiles`. `make_regression_decoder` maps it to `ScalarMSELoss`, `FullSupportBarDistribution` or `QuantileLoss`. For `buckets`, `default_criterion` fits the bucket borders from the prior (`make_bucket_borders`) and writes them into `model.borders` before training. Regression targets are standardized per table inside `pretrainTFM`.
 - **Training loop** (`training/pretrain.py`): currently `schedulefree.AdamWScheduleFree`, gradient clipping, `TrainingConfig.steps` valid steps in total, callbacks (`on_eval`) and checkpoints every `eval_every` steps and after the last step. `ExperimentConfig.resume` names a run directory; training then continues there from its `-resume.pth` (model, optimizer, prior state, randomness, step) and gives the same model as an uninterrupted run. `KeyboardInterrupt` ends training and still closes the callbacks and returns the model.
-- **Callbacks** (`training/callbacks.py`): `ClassifierExperimentEvaluationCallback` (mean ROC AUC) and `RegressorExperimentEvaluationCallback` (mean R²) evaluate on the OpenML tasks named by `EvaluationConfig.tasks` (`"toy"`, `"tabarena"`, a list of task ids, or an OpenML suite name) and set `experiment.score`. Console, TensorBoard and Weights & Biases loggers live in the same file.
+- **Callbacks** (`training/callbacks.py`): `ClassifierExperimentEvaluationCallback` (mean ROC AUC) and `RegressorExperimentEvaluationCallback` (mean R²) evaluate on the OpenML tasks named by `EvaluationConfig.tasks` (`"toy"`, `"tabarena"`, a list of task ids, or an OpenML suite name) and set `experiment.score`. When `EvaluationConfig.tabarena_subset` is set (e.g. `"lite"`), `close()` also ranks the last checkpoint on TabArena with `evaluate_on_tabarena` (needs the `tabarena` extra) and logs the TabArena version, Elo, rank, winrate and runtime. Console, TensorBoard and Weights & Biases loggers live in the same file.
 - **`Experiment`** (`utils.py`): one run directory at `<experiments_dir>/<problem>/<name>/<id>/` (default `workdir/experiments/...`) with a log file, `-ckpt-last.pth` / `-ckpt-best.pth` and `-resume.pth`. The `-ckpt-` files hold weights only; `-resume.pth` adds what training needs to continue. Checkpoints store the model and config class names, so `load_model(path)` can rebuild the model with `getattr(models, ...)` and `getattr(configs.models, ...)`.
 - **`TabularClassifier` / `TabularRegressor`** (`interface.py`): `fit` stores the preprocessed training data (imputation, ordinal encoding, constant-column removal, standard scaling), `predict` / `predict_proba` run one forward pass with the training data as context. They must stay picklable (TabArena runs them), which is why the preprocessing helpers are module-level functions and not lambdas.
 
@@ -91,10 +92,11 @@ Some priors are only available as dumps. `python -m tfmplayground.priors --lib {
 ## Conventions
 
 - **Add a model**: add `tfmplayground/models/<name>.py` with a class `<Name>Model(<Upstream>, TabularFoundationModel)` that stores `config`, registers the `borders` buffer, and maps `forward(X_train, y_train, X_test)` onto the upstream call. Add `<Name>ModelConfig`, `<Name>ClassifierConfig` and (if supported) `<Name>RegressorConfig` to `configs/models.py`; regressor configs set `head`. Export the model in `models/__init__.py` (`load_model` resolves it by class name) and add a line to the Models list in `README.md`. Use `models/tabicl.py` as the reference for wrapping an installed library and `models/nanotabpfn.py` for code that lives in this repo. The `add-model` skill (`.claude/skills/add-model/SKILL.md`) walks through all of this from a link or a model name; use it when asked to add a model. Wrap an installed library whenever possible and vendor only when the code cannot be installed, after asking the user.
-- **Add a prior**: add `tfmplayground/priors/<name>.py` with a `Prior` subclass taking `config` and an optional `device`, add the config classes to `configs/priors.py`, export it in `priors/__init__.py`, and add a line to the Priors list in `README.md`. If the prior keeps state beyond global randomness, override `state_dict()` / `load_state_dict()`. `priors/tabicl.py` (`TabICLPrior`) is the reference for wrapping a library.
+- **Add a prior**: add `tfmplayground/priors/<name>.py` with a `Prior` subclass taking `config` and an optional `device`, add the config classes to `configs/priors.py`, export it in `priors/__init__.py`, and add a line to the Priors list in `README.md`. If the prior keeps state beyond global randomness, override `state_dict()` / `load_state_dict()`. `priors/tabicl.py` (`TabICLPrior`) is the reference for wrapping a library. `priors/kumo.py` (`KumoPrior`) vendors `make_prior` of the NVIDIA Kumo Tabular prior (from `structured-data-models`, pinned by commit) and samples each table like its training loader, with the stage 1 settings and no missing values, since our models do not take NaN.
 - **Vendored code**: a file copied from another repo starts with `# Vendored from <url> (<file>) at <commit>` plus the upstream license header if it has one. Keep edits to vendored files minimal and add them to the ruff format exclude and per-file ignores instead of reformatting.
 - **Docstrings**: short lowercase sentences in triple quotes (`"""gives training config that matches problem"""` style, as in `pretrain.py` and `configs/`). Public entry points (`pretrainTFM`) add numpydoc `Parameters` / `Returns` sections. Match the file you are editing.
 - **Imports**: absolute imports rooted at `tfmplayground` (e.g. `from tfmplayground.models.base import TabularFoundationModel`). `priors/__init__.py` and `priors/main.py` use relative imports; leave them as they are.
+- **README config links**: the `[config]` links in the Models and Priors lists of `README.md` point at the line range of that model's or prior's config classes (`configs/models.py#L4-L35`). After an edit that moves lines in `configs/models.py` or `configs/priors.py`, correct the ranges of every entry below the edit.
 - **Problems**: the only problem values are `"classification"` and `"regression"`. A new config that knows its problem gets a `problem` field so `check_problems` can see it.
 - **Outputs**: runs write to `workdir/`, which is gitignored. Do not write checkpoints, dumps or logs anywhere else in the repo.
 - **No new top-level docs files** unless the user asks. Edit existing files in place.
@@ -105,7 +107,7 @@ Some priors are only available as dumps. `python -m tfmplayground.priors --lib {
 - Keep commits focused; do not bundle unrelated refactors with bug fixes.
 - Run `uv run ruff check .`, `uv run ruff format --check .` and `uv run pytest` before opening a PR. There is no CI to catch it afterwards.
 - Check that `AGENTS.md` and `.claude/skills/add-model/SKILL.md` still match the code after your change (see [Keeping This File and the Skills Up to Date](#keeping-this-file-and-the-skills-up-to-date)) and include any updates in the same PR.
-- For a change to the training loop, a model or a prior, also run `uv run python examples/pretraining_quickstart.py` (or a shortened copy of it) and confirm the loss goes down.
+- For a change to the training loop, a model or a prior, also run `uv run python examples/pretraining_quickstart_classification.py` or `examples/pretraining_quickstart_regression.py` (or a shortened copy of it) and confirm the loss goes down.
 - PR description: a two-to-four sentence summary first, then a `<details><summary>Details</summary>` block (collapsed by default) with the longer description. Keep the whole body short.
 
 ## Things to Avoid

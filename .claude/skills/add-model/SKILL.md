@@ -204,8 +204,10 @@ Rules:
   `__all__`, keeping both sorted. `load_model` finds the class by name through this module, so a missing export breaks
   loading checkpoints.
 - `README.md`: add a line to the Models list in the same format as the others:
-  `- <key> - [adapter](tfmplayground/models/<key>.py) · [config](tfmplayground/configs/models.py) · [repo](<url>) · [paper](<url>)`.
-  Leave out `[paper]` when there is none.
+  `- <key> - [adapter](tfmplayground/models/<key>.py) · [config](tfmplayground/configs/models.py#L<first>-L<last>) · [repo](<url>) · [paper](<url>)`.
+  `<first>` and `<last>` are the first and last line of the model's config classes in `configs/models.py`, from the
+  `@dataclass` above `<Name>ModelConfig` to the end of the last problem config. Leave out `[paper]` when there is none.
+  If your edit moved the config classes of other models, correct their line ranges too.
 
 ## Step 6: Test
 
@@ -228,7 +230,8 @@ way, do not write a test for that property; mention it in the report.
 1. `uv run ruff check <touched files>` and `uv run ruff format --check <touched files>`; fix what they report.
 2. `uv run pytest` (all tests, not only the new file).
 3. A short pretraining run per supported problem, to confirm the loss goes down. Write the script to the scratchpad,
-   adapted from `examples/pretraining_quickstart.py`, and run it from the repo root so outputs land in `workdir/`:
+   adapted from `examples/pretraining_quickstart_classification.py` and
+   `examples/pretraining_quickstart_regression.py`, and run it from the repo root so outputs land in `workdir/`:
    - classification: the new classifier config with a small network, `NanoTabICLPrior` with
      `NanoTabICLClassificationPriorConfig(min_num_datapoints=50, max_num_datapoints=50, max_num_features=3,
      max_num_classes=3)`, `ClassificationTrainingConfig(batch_size=2, steps=1000, eval_every=100)`;
