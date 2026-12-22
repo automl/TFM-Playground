@@ -15,6 +15,7 @@ class TrainingConfig(ABC):
     eval_every: int = 100
     grad_clip: float = 1.0
     accumulation_steps: int = 1
+    prior_workers: int = 0
 
     @property
     @abstractmethod
