@@ -166,6 +166,8 @@ def pretrainTFM(
         raise ValueError("steps must be at least 1")
     if training.eval_every < 1:
         raise ValueError("eval_every must be at least 1")
+    if training.accumulation_steps < 1:
+        raise ValueError("accumulation_steps must be at least 1")
     model.to(device)
     optimizer = schedulefree.AdamWScheduleFree(model.parameters(), lr=training.lr, weight_decay=0.0)
     classification_task = problem == "classification"
@@ -174,11 +176,14 @@ def pretrainTFM(
     step = 0
     if experimentconfig.resume is not None:
         step = experiment.load_resume(model, optimizer, prior)
+        for group in optimizer.param_groups:
+            group["lr"] = training.lr
         experiment.log(f"resumed at step {step}", console=True)
     criterion = default_criterion(
         problem, model, prior, training, device, fit_borders=experimentconfig.resume is None
     ).to(device)
     experiment.log_configs(model=model.config, prior=prior.config, eval=eval, training=training)
+    optimizer.zero_grad()
 
     try:
         while step < training.steps:
@@ -187,7 +192,8 @@ def pretrainTFM(
             optimizer.train()
             total_loss = 0.0
             num_valid = 0
-            while num_valid < training.eval_every and step < training.steps:
+            num_accumulated = 0
+            while step < training.steps and (num_valid == 0 or step % training.eval_every != 0):
                 x_train, y_train, x_test, y_test = next(batches)
                 x_train = x_train.to(device)
                 y_train = y_train.to(device)
@@ -220,11 +226,15 @@ def pretrainTFM(
                     continue
 
                 loss = losses.mean()
-                loss.backward()
+                (loss / training.accumulation_steps).backward()
+                total_loss += loss.cpu().detach().item() / training.accumulation_steps
+                num_accumulated += 1
+                if num_accumulated < training.accumulation_steps:
+                    continue
+                num_accumulated = 0
                 torch.nn.utils.clip_grad_norm_(model.parameters(), training.grad_clip)
                 optimizer.step()
                 optimizer.zero_grad()
-                total_loss += loss.cpu().detach().item()
                 num_valid += 1
                 step += 1
 
@@ -233,7 +243,8 @@ def pretrainTFM(
             model.eval()
             optimizer.eval()
 
-            callback.on_eval(step, end_time - train_start_time, mean_loss, model)
+            step_time = (end_time - train_start_time) / num_valid
+            callback.on_eval(step, step_time, mean_loss, model)
             experiment.save_checkpoints(model)
             experiment.save_resume(model, optimizer, prior, step)
     except KeyboardInterrupt:
